@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>CodexSwitch</AssemblyName>
+    <RootNamespace>CodexSwitch</RootNamespace>
+    <Title>CodexSwitch</Title>
+    <Description>Switch Rhino AI panel Codex between relay API providers</Description>
+    <Version>0.7.1</Version>
+    <TargetExt>.rhp</TargetExt>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <NoWarn>$(NoWarn);NU1701;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RhinoCommon" Version="9.0.26132.12305-wip" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>
