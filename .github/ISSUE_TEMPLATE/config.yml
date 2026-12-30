@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（私密报告）
+    url: https://github.com/mrjune1997-ops/CodexSwitch-for-Rhino/security/advisories/new
+    about: 涉及密钥、权限、命令注入等安全问题请勿公开开 Issue，请通过私密漏洞报告提交。
+  - name: 安装与使用文档
+    url: https://github.com/mrjune1997-ops/CodexSwitch-for-Rhino/blob/main/docs/install.md
+    about: 安装、换电脑迁移、卸载还原与常见问题先看这里。

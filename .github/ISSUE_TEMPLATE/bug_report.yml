@@ -1,0 +1,99 @@
+name: 缺陷报告 / Bug report
+description: 反馈 CodexSwitch for Rhino 的功能异常、界面问题或崩溃
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请确认：**Issue 中不得出现真实 API Key、中转站域名 / Base URL、`profiles.json` / `active.json` 内容**。截图请先打码供应商名称和窗口底部状态栏里的 `base_url=...`。
+
+  - type: checkboxes
+    id: precheck
+    attributes:
+      label: 提交前自检
+      options:
+        - label: 我已搜索过已有 Issue（含已关闭），没有发现重复
+          required: true
+        - label: 我已阅读 README 的安装与使用步骤，并确认是 0.7.1 版本复现
+          required: true
+        - label: 我已对内容和截图完成脱敏（无 Key、无真实中转域名）
+          required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么？在哪个操作后出现？
+      placeholder: 例如：点「切换到此供应商」后，在 AI 面板新建对话仍然走了官方登录……
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 Rhino 9，命令行执行 CodexSwitch
+        2. 填写名称 / Base URL（示例：https://your-relay.example/v1）/ API Key
+        3. 点「拉取模型」……
+        4. 点「切换到此供应商」
+        5. 在 AI 面板新建对话
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      validations:
+        required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为与报错（请脱敏）
+      description: 可直接粘贴 Rhino 命令行 `[CodexSwitch]` 开头的日志或报错文本；把域名替换为 `<relay-host>`、Key 替换为 `<redacted>`。
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: CodexSwitch 版本
+      placeholder: "0.7.1"
+    validations:
+      required: true
+
+  - type: input
+    id: rhino-version
+    attributes:
+      label: Rhino 版本
+      placeholder: "Rhino 9 SR? (帮助 → 关于 里可查看)"
+    validations:
+      required: true
+
+  - type: input
+    id: codex-version
+    attributes:
+      label: Codex 应用版本
+      placeholder: "在 Codex 应用「关于」中查看"
+    validations:
+      required: true
+
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows 版本
+      placeholder: "例如 Windows 11 24H2 / Windows 10 22H2"
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（可选）
+      description: 例如：是否首次安装、是否点过「切回官方 ChatGPT」、是否重装/更新过 Codex、是否能稳定复现。
+      render: text
+    validations:
+      required: false

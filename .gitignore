@@ -1,0 +1,23 @@
+bin/
+obj/
+*.user
+.vs/
+
+# Local secrets / profile data — never commit
+profiles.json
+active.json
+config.toml
+config.toml.bak-*
+
+# Rhino / build intermediates (use Releases for .yak artifacts)
+*.rhp
+*.yak
+# ...except the curated release artifact
+!dist/*.yak
+*.pdb
+
+# OS / editor junk
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/

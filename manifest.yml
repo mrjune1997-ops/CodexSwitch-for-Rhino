@@ -1,0 +1,9 @@
+name: CodexSwitch
+version: 0.7.1
+authors:
+- CodexSwitch contributors
+description: Switch Rhino AI panel Codex relay providers
+url: https://github.com/mrjune1997-ops/CodexSwitch-for-Rhino
+keywords:
+- codex
+- ai
