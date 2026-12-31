@@ -88,8 +88,9 @@ dotnet publish src/CodexRelay/CodexRelay.csproj -c Release -r win-x64 --self-con
 
 **手工验证（按改动范围）**
 
-- 插件（`src/CodexSwitch`）：在 Rhino 9 中 `_-PackageManager _Install` 安装后重启，执行 `CodexSwitch`，跑一遍受影响的操作（保存 / 拉取模型 / 测试连接 / 切换 / 切回官方），记录 Rhino 版本与结果；
-- 中继（`src/CodexRelay`）：在测试机验证 `enabled=true/false` 两条路径与退出码透传；**测试请使用占位 Key 或一次性低额度 Key，不要用主力 Key**；
+- 插件（`src/CodexSwitch`）：在 Rhino 9 中 `_-PackageManager _Install` 安装后重启，执行 `CodexSwitch`，跑一遍受影响的操作（保存 / 拉取模型 / 测试连接 / 切换 / 切回官方），涉及协议改动时请分别用 Responses 模型与仅 Chat Completions 的模型（如 DeepSeek）各验证一次，记录 Rhino 版本与结果；
+- 中继（`src/CodexRelay`）：在测试机验证 `enabled=true/false` 两条路径、`protocol=responses`（透传）与 `protocol=chat`（本地转换，含流式与工具调用）以及退出码透传；确认代理只监听 `127.0.0.1` 且不把 Key 写入日志；**测试请使用占位 Key 或一次性低额度 Key，不要用主力 Key**；
+- 探测请求会带官方客户端标识头（`codex_cli_rs`），修改探测逻辑时不要记录或回显完整的 Key 与真实 Base URL；
 - 若某项无法验证，在 PR 中明确写「未验证」及原因，便于 Review 者补位。
 
 ### 3.5 不允许进入仓库的内容
