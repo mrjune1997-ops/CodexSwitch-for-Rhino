@@ -23,6 +23,13 @@ try
             string baseUrl = r.GetProperty("baseUrl").GetString() ?? "";
             string model = r.GetProperty("model").GetString() ?? "";
             string key = Unprotect(r.GetProperty("keyProtected").GetString() ?? "");
+            string protocol = r.TryGetProperty("protocol", out var pr) ? pr.GetString() ?? "responses" : "responses";
+            {
+                // Always route through local proxy: chat models get protocol
+                // translation; responses models get identity-header passthrough.
+                var proxy = new ChatProxy(baseUrl, key, translate: protocol == "chat");
+                baseUrl = $"http://127.0.0.1:{proxy.Port}/v1";
+            }
             string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
             overrides.AddRange(new[]
             {
@@ -32,6 +39,7 @@ try
                 "-c", $"model_providers.custom.base_url={Q(baseUrl)}",
                 "-c", "model_providers.custom.wire_api=\"responses\"",
                 "-c", "model_providers.custom.requires_openai_auth=false",
+                "-c", "model_providers.custom.supports_websockets=false",
                 "-c", $"model_providers.custom.experimental_bearer_token={Q(key)}",
             });
         }

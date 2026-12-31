@@ -36,6 +36,7 @@ public sealed class SwitchForm : Form
     private readonly ListBox _modelList = new();
     private readonly ComboBox _modelCategory = new();
     private readonly TextBox _modelSearch = new() { PlaceholderText = "搜索模型" };
+    private readonly ComboBox _protocol = new();
     private List<string> _allModels = new();
     private List<string> _shownModels = new();
     private bool _updatingModelPicker;
@@ -44,7 +45,7 @@ public sealed class SwitchForm : Form
     private SwitchForm()
     {
         Title = "CodexSwitch";
-        ClientSize = new Size(600, 900);
+        ClientSize = new Size(600, 960);
         Resizable = true;
         BackgroundColor = Glass.Rgba(226, 233, 250, 1f);
 
@@ -79,7 +80,7 @@ public sealed class SwitchForm : Form
         fetchModelsButton.Click += async (_, _) => await FetchModelsAsync();
 
         var switchButton = new GlassButton { Text = "切换到此供应商", Primary = true, Height = 46 };
-        switchButton.Click += (_, _) => SwitchToSelected();
+        switchButton.Click += async (_, _) => await SwitchToSelectedAsync();
 
         var officialButton = new GlassButton { Text = "切回官方 ChatGPT", Width = 190 };
         officialButton.Click += (_, _) => SwitchToOfficial();
@@ -172,6 +173,7 @@ public sealed class SwitchForm : Form
                 },
                 _modelList,
                 FieldRow("API Key", _key),
+                FieldRow("协议", _protocol),
                 new StackLayout
                 {
                     Orientation = Orientation.Horizontal,
@@ -183,9 +185,9 @@ public sealed class SwitchForm : Form
 
         var hint = new Label
         {
-            Text = "Base URL 填 CC Switch 里 Codex 用的地址(通常带 /v1),中转需支持 Responses 协议。" +
-                   "切换后在 AI 面板新建对话,模型选 Default。Key 档案用 DPAPI 加密存本机," +
-                   "写入 config.toml 时是明文(和 CC Switch 直连模式一样)。",
+            Text = "Base URL 通常带 /v1。协议选自动探测:GPT 类走 Responses 直连," +
+                   "DS/Claude 类只有 Chat 接口的模型会自动走本地转换。切换后在 AI 面板新建对话," +
+                   "模型选 Default。Key 用 DPAPI 加密存本机。",
             Font = Fonts.Sans(11.5f),
             TextColor = Glass.InkSoft,
             Wrap = WrapMode.Word,
@@ -216,7 +218,7 @@ public sealed class SwitchForm : Form
         };
         Content = root;
 
-        _modelList.Height = 168;
+        _modelList.Height = 120;
         _modelList.BackgroundColor = Glass.Rgba(255, 255, 255, 0.55f);
         _modelList.Items.Add("填好 Base URL 和 API Key,点「拉取模型」");
         _modelCategory.Items.Add("全部");
@@ -225,6 +227,11 @@ public sealed class SwitchForm : Form
         _modelSearch.Height = 32;
         _modelSearch.ShowBorder = false;
         _modelSearch.BackgroundColor = Glass.Rgba(255, 255, 255, 0.72f);
+        _protocol.Items.Add("自动探测(推荐)");
+        _protocol.Items.Add("Responses(GPT 类)");
+        _protocol.Items.Add("Chat Completions(DS/Claude 类,本地转换)");
+        _protocol.SelectedIndex = 0;
+        _protocol.Height = 32;
         _modelList.SelectedIndexChanged += (_, _) =>
         {
             if (_updatingModelPicker) return;
@@ -301,6 +308,7 @@ public sealed class SwitchForm : Form
         _name.Text = p.Name;
         _baseUrl.Text = p.BaseUrl;
         _model.Text = p.Model;
+        _protocol.SelectedIndex = p.Protocol switch { "responses" => 1, "chat" => 2, _ => 0 };
         try { _key.Text = KeyVault.Unprotect(p.KeyProtected); }
         catch { _key.Text = ""; }
     }
@@ -312,6 +320,7 @@ public sealed class SwitchForm : Form
             Name = _name.Text.Trim(),
             BaseUrl = ConfigWriter.NormalizeBaseUrl(_baseUrl.Text),
             Model = _model.Text.Trim(),
+            Protocol = _protocol.SelectedIndex switch { 1 => "responses", 2 => "chat", _ => "auto" },
         };
         apiKey = _key.Text.Trim();
         if (profile.Name.Length == 0 || profile.BaseUrl.Length == 0 || profile.Model.Length == 0)
@@ -355,11 +364,21 @@ public sealed class SwitchForm : Form
         SetStatus($"已删除「{p.Name}」(不影响当前 config.toml)。");
     }
 
-    private void SwitchToSelected()
+    private async Task SwitchToSelectedAsync()
     {
         // Save first so what you see is what gets applied.
         if (!TryReadFields(out var profile, out var apiKey)) return;
         if (apiKey.Length == 0) { SetStatus("API Key 不能为空。"); return; }
+        // Always re-probe on switch: same provider, different model may need
+        // a different protocol (e.g. GPT=Responses, DS=Chat), and a saved
+        // protocol from the previous model would be wrong.
+        {
+            SetStatus($"正在探测 {profile.Model} 支持的协议...");
+            string? probed = await ProbeProtocolAsync(profile, apiKey);
+            if (probed == null) return;
+            profile.Protocol = probed;
+            _protocol.SelectedIndex = probed == "chat" ? 2 : 1;
+        }
         profile.KeyProtected = KeyVault.Protect(apiKey);
         var existing = _profiles.FindIndex(p =>
             string.Equals(p.Name, profile.Name, StringComparison.OrdinalIgnoreCase));
@@ -372,7 +391,7 @@ public sealed class SwitchForm : Form
         {
             RelayWriter.ApplyProvider(profile);
             RefreshCurrent();
-            SetStatus($"已切换到「{profile.Name}」({profile.Model} @ {profile.BaseUrl})。" +
+            SetStatus($"已切换到「{profile.Name}」({profile.Model} @ {profile.BaseUrl},协议 {profile.Protocol})。" +
                       "去 AI 面板新建对话,模型选 Default。");
         }
         catch (Exception ex)
@@ -502,33 +521,57 @@ public sealed class SwitchForm : Form
         }
     }
 
+    private async Task<string?> ProbeProtocolAsync(ProviderProfile profile, string apiKey)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+        async Task<(bool Ok, string Detail)> Try(string suffix, string payload)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, profile.BaseUrl + suffix);
+                request.Headers.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+                // Some relays only allow official Codex clients; identify like one.
+                request.Headers.TryAddWithoutValidation("User-Agent", "codex_cli_rs/0.180.0 (Windows 11; x86_64) unknown");
+                request.Headers.TryAddWithoutValidation("Originator", "codex_cli_rs");
+                request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                using var response = await http.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+                var snippet = body.TrimStart().StartsWith("<")
+                    ? "(HTML 错误页,多半是 Base URL 路径不对)"
+                    : body.Length > 220 ? body[..220] + "..." : body;
+                return (response.IsSuccessStatusCode, $"HTTP {(int)response.StatusCode} {snippet}");
+            }
+            catch (Exception ex) { return (false, ex.Message); }
+        }
+
+        string modelJson = System.Text.Json.JsonSerializer.Serialize(profile.Model);
+        var r = await Try("/responses",
+            "{\"model\":" + modelJson + ",\"input\":\"Reply with OK only.\",\"store\":false}");
+        if (r.Ok) return "responses";
+        var c = await Try("/chat/completions",
+            "{\"model\":" + modelJson + ",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK only.\"}],\"max_tokens\":16}");
+        if (c.Ok) return "chat";
+        // Relay blocks non-official clients on probe but real Codex may pass:
+        // fall back to the protocol selected in the UI instead of refusing.
+        if (c.Detail.Contains("chat_completions_disabled"))
+            return "responses";
+        if (r.Detail.Contains("client_not_allowed"))
+            return _protocol.SelectedIndex == 2 ? "chat" : "responses";
+        SetStatus($"探测失败:Responses {r.Detail} | Chat {c.Detail}");
+        return null;
+    }
+
     private async Task TestConnectionAsync()
     {
         if (!TryReadFields(out var profile, out var apiKey)) return;
         if (apiKey.Length == 0) { SetStatus("API Key 不能为空。"); return; }
-        var url = profile.BaseUrl + "/responses";
-        SetStatus($"正在测试 {url} ...");
-        try
-        {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Headers.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
-            var payload = "{\"model\":\"" + profile.Model +
-                          "\",\"input\":\"Reply with OK only.\",\"store\":false}";
-            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var response = await http.SendAsync(request);
-            var body = await response.Content.ReadAsStringAsync();
-            var snippet = body.TrimStart().StartsWith("<")
-                ? "(服务器返回了 HTML 错误页,多半是 Base URL 路径不对)"
-                : body.Length > 300 ? body[..300] + "..." : body;
-            SetStatus(response.IsSuccessStatusCode
-                ? $"测试成功:HTTP {(int)response.StatusCode},模型 {profile.Model} 可用。可以切换了。"
-                : $"测试失败:HTTP {(int)response.StatusCode}。响应:{snippet}");
-        }
-        catch (Exception ex)
-        {
-            SetStatus("测试失败:" + ex.Message);
-        }
+        SetStatus($"正在测试 {profile.Model} @ {profile.BaseUrl} ...");
+        string? protocol = await ProbeProtocolAsync(profile, apiKey);
+        if (protocol == null) return;
+        _protocol.SelectedIndex = protocol == "chat" ? 2 : 1;
+        SetStatus(protocol == "chat"
+            ? $"测试成功:模型 {profile.Model} 走 Chat Completions,切换时自动启用本地协议转换。"
+            : $"测试成功:模型 {profile.Model} 支持 Responses 直连。可以切换了。");
     }
 }

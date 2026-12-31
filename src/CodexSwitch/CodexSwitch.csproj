@@ -5,7 +5,7 @@
     <RootNamespace>CodexSwitch</RootNamespace>
     <Title>CodexSwitch</Title>
     <Description>Switch Rhino AI panel Codex between relay API providers</Description>
-    <Version>0.7.1</Version>
+    <Version>0.8.8</Version>
     <TargetExt>.rhp</TargetExt>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
