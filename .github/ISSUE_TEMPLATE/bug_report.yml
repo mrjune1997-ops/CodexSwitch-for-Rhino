@@ -14,7 +14,7 @@ body:
       options:
         - label: 我已搜索过已有 Issue（含已关闭），没有发现重复
           required: true
-        - label: 我已阅读 README 的安装与使用步骤，并确认是 0.7.1 版本复现
+        - label: 我已阅读 README 的安装与使用步骤，并确认是 0.8.8 版本复现
           required: true
         - label: 我已对内容和截图完成脱敏（无 Key、无真实中转域名）
           required: true
@@ -61,7 +61,20 @@ body:
     id: plugin-version
     attributes:
       label: CodexSwitch 版本
-      placeholder: "0.7.1"
+      placeholder: "0.8.8"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: 供应商协议
+      description: 出问题时切换后所用的协议（可看状态栏里的「协议 …」）
+      options:
+        - 自动探测（由插件判定）
+        - Responses（GPT 类）
+        - Chat Completions（DS/Claude 类，本地转换）
+        - 不确定
     validations:
       required: true
 
