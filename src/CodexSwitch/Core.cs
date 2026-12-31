@@ -12,6 +12,8 @@ public sealed class ProviderProfile
     public string Model { get; set; } = "";
     /// <summary>API key encrypted with Windows DPAPI (CurrentUser), base64. Empty when unset.</summary>
     public string KeyProtected { get; set; } = "";
+    /// <summary>responses | chat | auto. chat routes through the local translation proxy.</summary>
+    public string Protocol { get; set; } = "auto";
 }
 
 public static class Paths
@@ -274,12 +276,21 @@ public static class RelayWriter
         foreach (var f in new[] { "CodexRelay.exe", "CodexRelay.dll", "CodexRelay.deps.json", "CodexRelay.runtimeconfig.json" })
         {
             string src = Path.Combine(srcDir, f);
-            if (File.Exists(src)) File.Copy(src, Path.Combine(Paths.ProfileStoreDir, f), overwrite: true);
+            if (!File.Exists(src)) continue;
+            try { File.Copy(src, Path.Combine(Paths.ProfileStoreDir, f), overwrite: true); }
+            catch (IOException) { /* running relay locks it; update lands next restart */ }
         }
     }
 
     public static string? FindRealCodex()
     {
+        // Prefer npm-installed Codex (usually newest; some relays reject
+        // old desktop-app binaries as outdated clients).
+        string npmVendor = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "npm", "node_modules", "@openai", "codex", "node_modules",
+            "@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe");
+        if (File.Exists(npmVendor)) return npmVendor;
         string bin = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenAI", "Codex", "bin");
         if (Directory.Exists(bin))
@@ -317,7 +328,10 @@ public static class RelayWriter
                 File.Move(exe, real);
             if (File.Exists(real))
             {
-                File.Copy(RelayExePath, exe, overwrite: true);
+                // Shim may be running (panel session); if it's already our
+                // small wrapper, keep it and just rewrite active.json.
+                try { File.Copy(RelayExePath, exe, overwrite: true); }
+                catch (IOException) when (File.Exists(exe) && new FileInfo(exe).Length < 10_000_000) { }
                 return real;
             }
         }
@@ -326,7 +340,8 @@ public static class RelayWriter
 
     public static void ApplyProvider(ProviderProfile profile)
     {
-        string? realCodex = InstallShim();
+        InstallShim();
+        string? realCodex = FindRealCodex();
         var obj = new Dictionary<string, object?>
         {
             ["enabled"] = true,
@@ -334,6 +349,7 @@ public static class RelayWriter
             ["baseUrl"] = profile.BaseUrl,
             ["model"] = profile.Model,
             ["keyProtected"] = profile.KeyProtected,
+            ["protocol"] = profile.Protocol == "chat" ? "chat" : "responses",
             ["codexPath"] = realCodex,
         };
         File.WriteAllText(ActivePath,
@@ -342,7 +358,8 @@ public static class RelayWriter
 
     public static void ApplyOfficial()
     {
-        string? realCodex = InstallShim();
+        InstallShim();
+        string? realCodex = FindRealCodex();
         var obj = new Dictionary<string, object?>
         {
             ["enabled"] = false,
